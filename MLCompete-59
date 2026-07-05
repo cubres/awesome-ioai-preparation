@@ -1,0 +1,403 @@
+{
+ "cells": [
+  {
+   "cell_type": "code",
+   "execution_count": 1,
+   "id": "b06ec4d5",
+   "metadata": {
+    "_cell_guid": "b1076dfc-b9ad-4769-8c92-a6c4dae69d19",
+    "_uuid": "8f2839f25d086af736a60e9eeb907d3b93b6e0e5",
+    "execution": {
+     "iopub.execute_input": "2026-07-05T14:36:22.783759Z",
+     "iopub.status.busy": "2026-07-05T14:36:22.783330Z",
+     "iopub.status.idle": "2026-07-05T14:36:33.945316Z",
+     "shell.execute_reply": "2026-07-05T14:36:33.944305Z"
+    },
+    "papermill": {
+     "duration": 11.168658,
+     "end_time": "2026-07-05T14:36:33.947696+00:00",
+     "exception": false,
+     "start_time": "2026-07-05T14:36:22.779038+00:00",
+     "status": "completed"
+    },
+    "tags": []
+   },
+   "outputs": [],
+   "source": [
+    "import torch\n",
+    "import torch.nn as nn\n",
+    "import torch.optim as optim\n",
+    "import torchvision.models as models\n",
+    "import torchvision.transforms as transforms\n",
+    "import json\n",
+    "import os\n",
+    "from PIL import Image\n",
+    "import pandas as pd\n",
+    "\n",
+    "# Define the class names\n",
+    "class_names = ['Pokemon', 'Tarzan', 'Snow White', 'Winnie the Pooh']\n",
+    "\n",
+    "# Define the data directory\n",
+    "data_dir = '/kaggle/input/datasets/prvsiyan/mlcompete-59-dataset'\n",
+    "\n",
+    "# Define the paths to the JSON files\n",
+    "train_json_path = '/kaggle/input/datasets/prvsiyan/mlcompete-59-dataset/train.json'\n",
+    "test_json_path = '/kaggle/input/datasets/prvsiyan/mlcompete-59-dataset/test.json'\n",
+    "\n",
+    "# Define the transformation to apply to the images\n",
+    "transform = transforms.Compose([\n",
+    "    transforms.Resize((224, 224)),\n",
+    "    transforms.ToTensor(),\n",
+    "    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])\n",
+    "])"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 2,
+   "id": "65b7cd6a",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-07-05T14:36:33.953155Z",
+     "iopub.status.busy": "2026-07-05T14:36:33.952655Z",
+     "iopub.status.idle": "2026-07-05T14:36:57.309577Z",
+     "shell.execute_reply": "2026-07-05T14:36:57.308588Z"
+    },
+    "papermill": {
+     "duration": 23.362224,
+     "end_time": "2026-07-05T14:36:57.311914+00:00",
+     "exception": false,
+     "start_time": "2026-07-05T14:36:33.949690+00:00",
+     "status": "completed"
+    },
+    "tags": []
+   },
+   "outputs": [
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "/usr/local/lib/python3.12/dist-packages/torchvision/models/_utils.py:208: UserWarning: The parameter 'pretrained' is deprecated since 0.13 and may be removed in the future, please use 'weights' instead.\n",
+      "  warnings.warn(\n",
+      "/usr/local/lib/python3.12/dist-packages/torchvision/models/_utils.py:223: UserWarning: Arguments other than a weight enum or `None` for 'weights' are deprecated since 0.13 and may be removed in the future. The current behavior is equivalent to passing `weights=ResNet18_Weights.IMAGENET1K_V1`. You can also use `weights=ResNet18_Weights.DEFAULT` to get the most up-to-date weights.\n",
+      "  warnings.warn(msg)\n"
+     ]
+    },
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "Downloading: \"https://download.pytorch.org/models/resnet18-f37072fd.pth\" to /root/.cache/torch/hub/checkpoints/resnet18-f37072fd.pth\n"
+     ]
+    },
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "100%|██████████| 44.7M/44.7M [00:00<00:00, 152MB/s]\n"
+     ]
+    }
+   ],
+   "source": [
+    "# Function to load the data\n",
+    "def load_data(json_path, data_dir, transform, is_test=False):\n",
+    "    with open(json_path, 'r') as f:\n",
+    "        data = json.load(f)\n",
+    "\n",
+    "    images = []\n",
+    "    labels = []\n",
+    "\n",
+    "    for item in data:\n",
+    "        image_path = os.path.join(data_dir, item['image_path'])\n",
+    "        try:\n",
+    "            image = Image.open(image_path).convert('RGB')  # Ensure images are RGB\n",
+    "            image = transform(image)\n",
+    "            images.append(image)\n",
+    "\n",
+    "            if not is_test:\n",
+    "                cartoon_class = item.get('cartoon_class', 'Pokemon')  # Default to Pokemon\n",
+    "                try:\n",
+    "                    labels.append(class_names.index(cartoon_class.strip()))\n",
+    "                except ValueError:\n",
+    "                    print(f\"Warning: Unknown cartoon class '{cartoon_class}' found.  Using Pokemon as default.\")\n",
+    "                    labels.append(class_names.index('Pokemon'))\n",
+    "            else:\n",
+    "                labels.append(0) # Placeholder label for test data.  Not used for prediction.\n",
+    "\n",
+    "        except FileNotFoundError:\n",
+    "            print(f\"Warning: Image file not found: {image_path}\")\n",
+    "            continue # Skip to the next image\n",
+    "\n",
+    "    return images, labels\n",
+    "\n",
+    "# Load the training and test data\n",
+    "train_images, train_labels = load_data(train_json_path, data_dir, transform)\n",
+    "test_images, test_labels = load_data(test_json_path, data_dir, transform, is_test=True) #test_labels are not used for prediction, but kept for evaluation\n",
+    "\n",
+    "# Create the data loaders\n",
+    "batch_size = 32\n",
+    "train_dataset = torch.utils.data.TensorDataset(torch.stack(train_images), torch.tensor(train_labels))\n",
+    "train_loader = torch.utils.data.DataLoader(train_dataset, batch_size=batch_size, shuffle=True)\n",
+    "\n",
+    "test_dataset = torch.utils.data.TensorDataset(torch.stack(test_images), torch.tensor(test_labels))\n",
+    "test_loader = torch.utils.data.DataLoader(test_dataset, batch_size=batch_size)\n",
+    "\n",
+    "# Load the pre-trained model\n",
+    "model = models.resnet18(pretrained=True)\n",
+    "\n",
+    "# Freeze the pre-trained layers\n",
+    "for param in model.parameters():\n",
+    "    param.requires_grad = False\n",
+    "\n",
+    "# Replace the last layer with a new layer for classification\n",
+    "num_ftrs = model.fc.in_features\n",
+    "model.fc = nn.Linear(num_ftrs, len(class_names))"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 3,
+   "id": "403e8a6f",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-07-05T14:36:57.318683Z",
+     "iopub.status.busy": "2026-07-05T14:36:57.318276Z",
+     "iopub.status.idle": "2026-07-05T14:38:49.377249Z",
+     "shell.execute_reply": "2026-07-05T14:38:49.375925Z"
+    },
+    "papermill": {
+     "duration": 112.064913,
+     "end_time": "2026-07-05T14:38:49.379373+00:00",
+     "exception": false,
+     "start_time": "2026-07-05T14:36:57.314460+00:00",
+     "status": "completed"
+    },
+    "tags": []
+   },
+   "outputs": [
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "Epoch [1/10], Step [1/7], Loss: 0.1408\n",
+      "Epoch [1/10], Step [2/7], Loss: 0.2554\n",
+      "Epoch [1/10], Step [3/7], Loss: 0.3832\n",
+      "Epoch [1/10], Step [4/7], Loss: 0.5013\n",
+      "Epoch [1/10], Step [5/7], Loss: 0.6060\n",
+      "Epoch [1/10], Step [6/7], Loss: 0.6967\n",
+      "Epoch [1/10], Step [7/7], Loss: 0.8246\n",
+      "Epoch 1 finished with loss: 1.1780\n",
+      "Epoch [2/10], Step [1/7], Loss: 0.0797\n",
+      "Epoch [2/10], Step [2/7], Loss: 0.1578\n",
+      "Epoch [2/10], Step [3/7], Loss: 0.2307\n",
+      "Epoch [2/10], Step [4/7], Loss: 0.2997\n",
+      "Epoch [2/10], Step [5/7], Loss: 0.3734\n",
+      "Epoch [2/10], Step [6/7], Loss: 0.4356\n",
+      "Epoch [2/10], Step [7/7], Loss: 0.4964\n",
+      "Epoch 2 finished with loss: 0.7092\n",
+      "Epoch [3/10], Step [1/7], Loss: 0.0547\n",
+      "Epoch [3/10], Step [2/7], Loss: 0.1051\n",
+      "Epoch [3/10], Step [3/7], Loss: 0.1571\n",
+      "Epoch [3/10], Step [4/7], Loss: 0.2052\n",
+      "Epoch [3/10], Step [5/7], Loss: 0.2485\n",
+      "Epoch [3/10], Step [6/7], Loss: 0.2958\n",
+      "Epoch [3/10], Step [7/7], Loss: 0.3484\n",
+      "Epoch 3 finished with loss: 0.4977\n",
+      "Epoch [4/10], Step [1/7], Loss: 0.0402\n",
+      "Epoch [4/10], Step [2/7], Loss: 0.0752\n",
+      "Epoch [4/10], Step [3/7], Loss: 0.1078\n",
+      "Epoch [4/10], Step [4/7], Loss: 0.1375\n",
+      "Epoch [4/10], Step [5/7], Loss: 0.1813\n",
+      "Epoch [4/10], Step [6/7], Loss: 0.2083\n",
+      "Epoch [4/10], Step [7/7], Loss: 0.2337\n",
+      "Epoch 4 finished with loss: 0.3338\n",
+      "Epoch [5/10], Step [1/7], Loss: 0.0423\n",
+      "Epoch [5/10], Step [2/7], Loss: 0.0646\n",
+      "Epoch [5/10], Step [3/7], Loss: 0.0864\n",
+      "Epoch [5/10], Step [4/7], Loss: 0.1075\n",
+      "Epoch [5/10], Step [5/7], Loss: 0.1335\n",
+      "Epoch [5/10], Step [6/7], Loss: 0.1534\n",
+      "Epoch [5/10], Step [7/7], Loss: 0.1751\n",
+      "Epoch 5 finished with loss: 0.2501\n",
+      "Epoch [6/10], Step [1/7], Loss: 0.0155\n",
+      "Epoch [6/10], Step [2/7], Loss: 0.0347\n",
+      "Epoch [6/10], Step [3/7], Loss: 0.0524\n",
+      "Epoch [6/10], Step [4/7], Loss: 0.0687\n",
+      "Epoch [6/10], Step [5/7], Loss: 0.0864\n",
+      "Epoch [6/10], Step [6/7], Loss: 0.1081\n",
+      "Epoch [6/10], Step [7/7], Loss: 0.1309\n",
+      "Epoch 6 finished with loss: 0.1870\n",
+      "Epoch [7/10], Step [1/7], Loss: 0.0163\n",
+      "Epoch [7/10], Step [2/7], Loss: 0.0358\n",
+      "Epoch [7/10], Step [3/7], Loss: 0.0541\n",
+      "Epoch [7/10], Step [4/7], Loss: 0.0696\n",
+      "Epoch [7/10], Step [5/7], Loss: 0.0830\n",
+      "Epoch [7/10], Step [6/7], Loss: 0.1003\n",
+      "Epoch [7/10], Step [7/7], Loss: 0.1144\n",
+      "Epoch 7 finished with loss: 0.1635\n",
+      "Epoch [8/10], Step [1/7], Loss: 0.0186\n",
+      "Epoch [8/10], Step [2/7], Loss: 0.0302\n",
+      "Epoch [8/10], Step [3/7], Loss: 0.0422\n",
+      "Epoch [8/10], Step [4/7], Loss: 0.0541\n",
+      "Epoch [8/10], Step [5/7], Loss: 0.0676\n",
+      "Epoch [8/10], Step [6/7], Loss: 0.0790\n",
+      "Epoch [8/10], Step [7/7], Loss: 0.0946\n",
+      "Epoch 8 finished with loss: 0.1351\n",
+      "Epoch [9/10], Step [1/7], Loss: 0.0118\n",
+      "Epoch [9/10], Step [2/7], Loss: 0.0226\n",
+      "Epoch [9/10], Step [3/7], Loss: 0.0333\n",
+      "Epoch [9/10], Step [4/7], Loss: 0.0432\n",
+      "Epoch [9/10], Step [5/7], Loss: 0.0528\n",
+      "Epoch [9/10], Step [6/7], Loss: 0.0633\n",
+      "Epoch [9/10], Step [7/7], Loss: 0.0998\n",
+      "Epoch 9 finished with loss: 0.1426\n",
+      "Epoch [10/10], Step [1/7], Loss: 0.0080\n",
+      "Epoch [10/10], Step [2/7], Loss: 0.0175\n",
+      "Epoch [10/10], Step [3/7], Loss: 0.0301\n",
+      "Epoch [10/10], Step [4/7], Loss: 0.0376\n",
+      "Epoch [10/10], Step [5/7], Loss: 0.0463\n",
+      "Epoch [10/10], Step [6/7], Loss: 0.0576\n",
+      "Epoch [10/10], Step [7/7], Loss: 0.1550\n",
+      "Epoch 10 finished with loss: 0.2214\n"
+     ]
+    }
+   ],
+   "source": [
+    "# Define the loss function and optimizer\n",
+    "criterion = nn.CrossEntropyLoss()\n",
+    "optimizer = optim.Adam(model.parameters(), lr=0.001)\n",
+    "\n",
+    "# Train the model\n",
+    "num_epochs = 10\n",
+    "for epoch in range(num_epochs):\n",
+    "    model.train()\n",
+    "    running_loss = 0.0\n",
+    "    for i, (inputs, labels) in enumerate(train_loader):\n",
+    "        optimizer.zero_grad()\n",
+    "        outputs = model(inputs)\n",
+    "        loss = criterion(outputs, labels)\n",
+    "        loss.backward()\n",
+    "        optimizer.step()\n",
+    "        running_loss += loss.item()\n",
+    "        if (i+1) % 10 == 0:\n",
+    "            print(f'Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(train_loader)}], Loss: {running_loss/10:.4f}')\n",
+    "        print(f'Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(train_loader)}], Loss: {running_loss/10:.4f}')\n",
+    "    print(f'Epoch {epoch+1} finished with loss: {running_loss/len(train_loader):.4f}')"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 4,
+   "id": "90bf6536",
+   "metadata": {
+    "execution": {
+     "iopub.execute_input": "2026-07-05T14:38:49.393333Z",
+     "iopub.status.busy": "2026-07-05T14:38:49.392619Z",
+     "iopub.status.idle": "2026-07-05T14:38:54.497403Z",
+     "shell.execute_reply": "2026-07-05T14:38:54.496088Z"
+    },
+    "papermill": {
+     "duration": 5.114038,
+     "end_time": "2026-07-05T14:38:54.499684+00:00",
+     "exception": false,
+     "start_time": "2026-07-05T14:38:49.385646+00:00",
+     "status": "completed"
+    },
+    "tags": []
+   },
+   "outputs": [
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "Submission file 'submission.csv' created successfully.\n"
+     ]
+    }
+   ],
+   "source": [
+    "# Make predictions on the test set\n",
+    "model.eval()\n",
+    "predictions = []\n",
+    "with torch.no_grad():\n",
+    "    for i, (inputs, labels) in enumerate(test_loader):\n",
+    "        outputs = model(inputs)\n",
+    "        _, predicted = torch.max(outputs.data, 1)\n",
+    "        predictions.extend(predicted.tolist())\n",
+    "\n",
+    "# Convert predictions to class names\n",
+    "predicted_classes = [class_names[pred] for pred in predictions]\n",
+    "# Create the submission file\n",
+    "submission_data = []\n",
+    "with open(test_json_path, 'r') as f:\n",
+    "    test_data = json.load(f)\n",
+    "\n",
+    "for i, item in enumerate(test_data):\n",
+    "    submission_data.append([item['image_path'], predicted_classes[i]])\n",
+    "\n",
+    "submission_df = pd.DataFrame(submission_data, columns=['image_path', 'cartoon_class'])\n",
+    "submission_df.to_csv('submission.csv', index=False)\n",
+    "\n",
+    "print(\"Submission file 'submission.csv' created successfully.\")"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "id": "c86d2c9d",
+   "metadata": {
+    "papermill": {
+     "duration": 0.005677,
+     "end_time": "2026-07-05T14:38:54.511145+00:00",
+     "exception": false,
+     "start_time": "2026-07-05T14:38:54.505468+00:00",
+     "status": "completed"
+    },
+    "tags": []
+   },
+   "outputs": [],
+   "source": []
+  }
+ ],
+ "metadata": {
+  "kaggle": {
+   "accelerator": "none",
+   "dataSources": [],
+   "dockerImageVersionId": 28755,
+   "isGpuEnabled": false,
+   "isInternetEnabled": false,
+   "language": "python",
+   "sourceType": "notebook"
+  },
+  "kernelspec": {
+   "display_name": "Python 3",
+   "language": "python",
+   "name": "python3"
+  },
+  "language_info": {
+   "codemirror_mode": {
+    "name": "ipython",
+    "version": 3
+   },
+   "file_extension": ".py",
+   "mimetype": "text/x-python",
+   "name": "python",
+   "nbconvert_exporter": "python",
+   "pygments_lexer": "ipython3",
+   "version": "3.12.13"
+  },
+  "papermill": {
+   "default_parameters": {},
+   "duration": 156.250176,
+   "end_time": "2026-07-05T14:38:55.839840+00:00",
+   "environment_variables": {},
+   "exception": null,
+   "input_path": "__notebook__.ipynb",
+   "output_path": "__notebook__.ipynb",
+   "parameters": {},
+   "start_time": "2026-07-05T14:36:19.589664+00:00",
+   "version": "2.7.0"
+  }
+ },
+ "nbformat": 4,
+ "nbformat_minor": 5
+}
