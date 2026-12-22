@@ -20,3 +20,7 @@ jupyter notebook /tmp/MLCompete-59.ipynb
 ```
 
 The notebooks were written for Kaggle and read data from `/kaggle/input/`. The data is not in this repository. Attach the matching Kaggle competition or dataset, or change the paths.
+
+## Licence
+
+Our own code is under the [MIT licence](LICENSE). The competition data belongs to its owners.
